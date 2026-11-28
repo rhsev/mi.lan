@@ -8,3 +8,4 @@ scripts/custom/
 build.sh
 *.DS_Store
 /dist/
+README-2.2.0.md
