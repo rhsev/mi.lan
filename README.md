@@ -278,9 +278,19 @@ The `milan://` and `ref://` URL schemes are handled by [ticker](https://github.c
 ./milan status               # Show status and PID
 ./milan log                  # Tail the log file
 ./milan whoami               # Check identity with Dylan
+./milan ensure               # Run only on the home network (laptops)
 ```
 
 `milan start` ignores a stale PID file, refuses to start when the address is already in use, and waits for the health endpoint to answer before it reports success.
+
+`milan ensure` starts milan when the machine is on the home network and stops it on any other. The home network is recognised by the DHCP lease of the interface that carries the default route: it has to announce the router and the DNS server set under `home_network` in `config.yaml`. The start runs the same identity check as `milan start`. The LaunchAgent `scripts/rhsev.milan-ensure.plist` calls it at login, on every network change and every five minutes. ensure needs DHCP and macOS, and it refuses to run where the `rhsev.milan` agent keeps milan up anyway.
+
+```yaml
+milan:
+  home_network:
+    router: 192.168.1.1
+    dns: 192.168.1.210
+```
 
 Under a supervisor, restart through it instead: milan detects launchd itself and says so; under systemd use `systemctl restart milan` (see the notes in `scripts/milan.service`).
 
@@ -366,7 +376,7 @@ section may hold tokens).
 ## Security
 
 * IP Allowlist: Only configured IPs can trigger scripts
-* Wildcards: `192.168.1.*` allows entire subnet
+* Wildcards: `192.168.1.*` allows entire subnet. The same range is common on foreign networks, where it admits every device present. A laptop should therefore run milan through `milan ensure`, which stops it away from home.
 * Localhost: Always allowed (127.0.0.1, ::1)
 * Bind: `bind:` narrows the listener to one interface; the others get no open port
 * Signatures: scripts listed under `secrets:` require a signed request body

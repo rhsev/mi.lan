@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent for a laptop: milan runs while the machine is on the home network
+  and is stopped everywhere else. Replace every /path/to/mi.lan below with the
+  checkout's own path (four occurrences: the binary, the working directory and
+  the two log paths).
+
+  It calls `milan ensure` (see ensure.go) at login, whenever the network
+  changes and every five minutes. ensure starts milan at home, with the usual
+  identity check against Dylan, and stops it on any other network. The five
+  minutes also cover the case where Little Snitch asks about milan after an
+  update: until the prompt is answered the start fails, and the next run after
+  that succeeds without anyone starting milan by hand.
+
+  Not KeepAlive and not `serve`, unlike rhsev.milan.plist: this job runs ensure
+  and exits. The server it starts runs in its own process group, which launchd
+  leaves alone when the job ends; AbandonProcessGroup says so explicitly.
+
+  A different label from rhsev.milan on purpose. With that label milan would
+  take itself for launchd-managed and refuse `milan stop`. ensure in turn
+  refuses to run where rhsev.milan is loaded, so the mini, whose milan runs
+  unconditionally, is not affected.
+
+  Needs in config.yaml:
+    milan:
+      home_network:
+        router: 192.168.1.1
+        dns: 192.168.1.210
+
+  Install (as the logged-in user, no sudo):
+    cp scripts/rhsev.milan-ensure.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/rhsev.milan-ensure.plist
+
+  Remove:
+    launchctl bootout gui/$(id -u)/rhsev.milan-ensure
+    rm ~/Library/LaunchAgents/rhsev.milan-ensure.plist
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>rhsev.milan-ensure</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>/path/to/mi.lan/milan</string>
+		<string>ensure</string>
+	</array>
+
+	<key>WorkingDirectory</key>
+	<string>/path/to/mi.lan</string>
+
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<!-- Rewritten by macOS on every network change. -->
+	<key>WatchPaths</key>
+	<array>
+		<string>/private/var/run/resolv.conf</string>
+	</array>
+	<key>AbandonProcessGroup</key>
+	<true/>
+
+	<!-- route and ipconfig live in /sbin and /usr/sbin; the rest is what the
+	     server's scripts expect, as in rhsev.milan.plist. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<!-- ensure writes a line only when it starts or stops milan. -->
+	<key>StandardOutPath</key>
+	<string>/path/to/mi.lan/milan-ensure.log</string>
+	<key>StandardErrorPath</key>
+	<string>/path/to/mi.lan/milan-ensure.log</string>
+</dict>
+</plist>

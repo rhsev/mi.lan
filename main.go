@@ -10,6 +10,7 @@ package main
 //	milan status                 Show status
 //	milan log                    Tail the log
 //	milan whoami                 Check identity with Dylan
+//	milan ensure                 Run only on the home network (see ensure.go)
 //
 // URL schema: http://mi.lan/<script>/<arg>
 //             http://mi.lan/stream/<script>/<arg>  (SSE)
@@ -115,6 +116,7 @@ type MilanConfig struct {
 	Notes        []NoteSource      `yaml:"notes"`
 	CronInterval int               `yaml:"cron_interval"`
 	ScriptEnv    ScriptEnv         `yaml:"script_env"`
+	HomeNetwork  HomeNetwork       `yaml:"home_network"` // only read by `milan ensure`
 }
 
 // ScriptEnv is what scripts get on top of milan's own environment. That
@@ -1804,7 +1806,7 @@ func boolStr(b bool, t, f string) string {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "Usage: %s {start|stop|restart|status|log|whoami} [--standalone]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s {start|stop|restart|status|log|whoami|ensure} [--standalone]\n", os.Args[0])
 		os.Exit(1)
 	}
 
@@ -1831,6 +1833,8 @@ func main() {
 		if _, ok := checkIdentity(); !ok {
 			os.Exit(1)
 		}
+	case "ensure":
+		ensure()
 	case "serve":
 		serve()
 	default:
