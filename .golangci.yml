@@ -20,11 +20,6 @@ linters:
       # of a success. Returning it would change what a request or a command
       # answers, so the places are listed here and left as they are.
 
-      # serve and start write the pid file. Without it `milan status` and
-      # `milan stop` do not find a milan that is running.
-      - path: ^main\.go$
-        linters: [errcheck]
-        source: 'os\.WriteFile\(pidFile, '
       # stop prints "Stopped." also when the signal could not be sent.
       - path: ^main\.go$
         linters: [errcheck]

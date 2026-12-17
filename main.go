@@ -1442,7 +1442,9 @@ func serve() {
 	// what runs — nothing calls start() — and without this `milan status` would
 	// report "not running" while milan is happily serving. A misleading status
 	// is worse than none.
-	os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o644)
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
+		srv.logf("warn", "pid file not written, `milan status` and `milan stop` will not find this milan: %v", err)
+	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
@@ -1742,7 +1744,11 @@ func start(standalone bool) {
 	}
 
 	pid := cmd.Process.Pid
-	os.WriteFile(pidFile, []byte(strconv.Itoa(pid)), 0o644)
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(pid)), 0o644); err != nil {
+		// serve writes the file as well and logs its own failure. Said
+		// here too, because this is the terminal someone is looking at.
+		fmt.Printf("Warning: pid file not written, `milan status` and `milan stop` will not find PID %d: %v\n", pid, err)
+	}
 
 	// Poll /health
 	client := &http.Client{Timeout: time.Second}
