@@ -20,11 +20,6 @@ linters:
       # of a success. Returning it would change what a request or a command
       # answers, so the places are listed here and left as they are.
 
-      # atomicWrite stores a widget and the job list. A failed write or
-      # rename is not reported: a push still answers "ok".
-      - path: ^main\.go$
-        linters: [errcheck]
-        source: 'os\.(WriteFile\(tmp, data|Rename\(tmp, path)'
       # recordJob and acknowledgeJob read status.json and write it back. A
       # file that is not valid JSON counts as an empty list and is replaced.
       - path: ^main\.go$
@@ -48,7 +43,3 @@ linters:
       - path: ^main\.go$
         linters: [errcheck]
         source: 'exec\.Command\("tail", "-f", logPath\)\.Run\(\)'
-      # A cleared widget answers "cleared" also when its file is still there.
-      - path: ^widgets\.go$
-        linters: [errcheck]
-        source: 'os\.Remove\(widgetPath\(target\)\)'

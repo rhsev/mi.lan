@@ -592,7 +592,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, ip string) {
 		writeJSON(w, s.allJobs())
 	case strings.HasPrefix(p, "/jobs/ack/"):
 		jobID, _ := url.PathUnescape(strings.TrimPrefix(ep, "/jobs/ack/"))
-		s.acknowledgeJob(jobID)
+		if err := s.acknowledgeJob(jobID); err != nil {
+			s.logf("error", "acknowledge %s: %v", jobID, err)
+			http.Error(w, "Storage error", http.StatusInternalServerError)
+			return
+		}
 		_, _ = fmt.Fprintf(w, "acknowledged: %s", jobID)
 	case p == "/widgets":
 		s.handleWidgetList(w)
@@ -1001,7 +1005,12 @@ func (s *Server) recordJob(jobID, scriptName string, exitOK bool, logFilePath st
 		jobs = jobs[len(jobs)-maxJobs:]
 	}
 	data, _ := json.Marshal(jobs)
-	atomicWrite(statusFile, data)
+	if err := atomicWrite(statusFile, data); err != nil {
+		// The job has run and nobody is waiting for an answer. The log file
+		// stays, the list does not name it.
+		s.logf("error", "%s: job list not written: %v", jobID, err)
+		return
+	}
 	pruneJobLogs(jobsDir, jobs)
 }
 
@@ -1055,13 +1064,16 @@ func (s *Server) pendingJobs() []Job {
 	return result
 }
 
-func (s *Server) acknowledgeJob(jobID string) {
+// acknowledgeJob marks every job with this id. Without a job list there is
+// nothing to mark and nothing to report. An error means the list could not be
+// written back.
+func (s *Server) acknowledgeJob(jobID string) error {
 	statusFile := filepath.Join(jobsDir, "status.json")
 	s.jobsMu.Lock()
 	defer s.jobsMu.Unlock()
 	data, err := os.ReadFile(statusFile)
 	if err != nil {
-		return
+		return nil
 	}
 	var jobs []Job
 	json.Unmarshal(data, &jobs)
@@ -1071,13 +1083,23 @@ func (s *Server) acknowledgeJob(jobID string) {
 		}
 	}
 	updated, _ := json.Marshal(jobs)
-	atomicWrite(statusFile, updated)
+	return atomicWrite(statusFile, updated)
 }
 
-func atomicWrite(path string, data []byte) {
+// atomicWrite writes data next to path and moves it into place, so a reader
+// sees the old file or the new one and never half of one.
+func atomicWrite(path string, data []byte) error {
 	tmp := path + ".tmp"
-	os.WriteFile(tmp, data, 0o644)
-	os.Rename(tmp, path)
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		// What is left of the attempt is of no use to anyone.
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // ─── Notes ────────────────────────────────────────────────────────────────────

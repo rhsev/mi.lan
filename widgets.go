@@ -72,7 +72,12 @@ func (s *Server) handleWidget(w http.ResponseWriter, r *http.Request, rest strin
 
 	switch {
 	case clear || r.Method == http.MethodDelete:
-		os.Remove(widgetPath(target))
+		// A tile that is not there is cleared already.
+		if err := os.Remove(widgetPath(target)); err != nil && !os.IsNotExist(err) {
+			s.logf("error", "widget %s not removed: %v", target, err)
+			http.Error(w, "Storage error", http.StatusInternalServerError)
+			return
+		}
 		// The reply is on its way to the client; if the client is gone there is nobody to tell.
 		_, _ = fmt.Fprintf(w, "cleared: %s", target)
 	case r.Method == http.MethodPost || r.Method == http.MethodPut:
@@ -100,7 +105,11 @@ func (s *Server) receiveWidget(w http.ResponseWriter, r *http.Request, target st
 		http.Error(w, "Storage error", http.StatusInternalServerError)
 		return
 	}
-	atomicWrite(widgetPath(target), data)
+	if err := atomicWrite(widgetPath(target), data); err != nil {
+		s.logf("error", "widget %s not stored: %v", target, err)
+		http.Error(w, "Storage error", http.StatusInternalServerError)
+		return
+	}
 
 	if widget.Urgent && strings.TrimSpace(widget.Text) != "" {
 		s.tickerSend(widget.Text)

@@ -266,3 +266,34 @@ func TestWidgetListEmpty(t *testing.T) {
 		t.Errorf("empty list = %q, want []", got)
 	}
 }
+
+// A push or a clear that the folder refuses must not answer as if it had
+// worked.
+func TestWidgetStorageErrorIsReported(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	s := widgetServer(t)
+	pushWidget(t, s, "/widget/kept", "text/plain", "x")
+	if err := os.Chmod(widgetsDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(widgetsDir, 0o755) })
+
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/widget/new"},
+		{"DELETE", "/widget/kept"},
+		{"POST", "/widget/kept/clear"},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(c.method, c.path, strings.NewReader("x"))
+		r.RemoteAddr = "127.0.0.1:1"
+		s.ServeHTTP(w, r)
+		if w.Code != http.StatusInternalServerError {
+			t.Errorf("%s %s: status %d, want 500; body %q", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+	if got := readWidgets(t, s); len(got) != 1 || got[0].Target != "kept" {
+		t.Errorf("widgets after the refused calls: %+v", got)
+	}
+}
