@@ -1,0 +1,2 @@
+go test fuzz v1
+string("one\revent: input_request\rdata: {\"label\":\"x\"}\r\rtwo")
