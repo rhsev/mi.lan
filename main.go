@@ -156,7 +156,8 @@ func loadConfig() (*Config, error) {
 	if !filepath.IsAbs(m.ScriptsDir) {
 		m.ScriptsDir = filepath.Join(base, m.ScriptsDir)
 	}
-	os.MkdirAll(m.ScriptsDir, 0o755)
+	// A folder that cannot be created shows as an empty script list.
+	_ = os.MkdirAll(m.ScriptsDir, 0o755)
 	return &cfg, nil
 }
 
@@ -447,7 +448,8 @@ func runTracked(cmd *exec.Cmd) error {
 // act on milan's group.
 func stopRunning() {
 	running.Range(func(pid, _ any) bool {
-		syscall.Kill(-pid.(int), syscall.SIGTERM)
+		// A group that has ended by itself needs no signal.
+		_ = syscall.Kill(-pid.(int), syscall.SIGTERM)
 		return true
 	})
 }
@@ -564,7 +566,8 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, ip string) {
 		if s.signWarning != "" {
 			w.Header().Set("X-Milan-Warning", s.signWarning)
 		}
-		fmt.Fprint(w, "OK")
+		// The reply is on its way to the client; if the client is gone there is nobody to tell.
+		_, _ = fmt.Fprint(w, "OK")
 	case p == "/list":
 		writeJSON(w, map[string]any{"scripts": s.listScripts()})
 	case p == "/jobs/pending":
@@ -574,7 +577,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, ip string) {
 	case strings.HasPrefix(p, "/jobs/ack/"):
 		jobID, _ := url.PathUnescape(strings.TrimPrefix(ep, "/jobs/ack/"))
 		s.acknowledgeJob(jobID)
-		fmt.Fprintf(w, "acknowledged: %s", jobID)
+		_, _ = fmt.Fprintf(w, "acknowledged: %s", jobID)
 	case p == "/widgets":
 		s.handleWidgetList(w)
 	case strings.HasPrefix(p, "/widget/"):
@@ -723,7 +726,7 @@ func (s *Server) executeScript(w http.ResponseWriter, r *http.Request, scriptNam
 		} else {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		}
-		fmt.Fprint(w, output)
+		_, _ = fmt.Fprint(w, output)
 	default:
 		s.logf("warn", "%s failed: %s", scriptName, output)
 		http.Error(w, output, http.StatusUnprocessableEntity)
@@ -819,13 +822,15 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 	cmd.Stderr = pw
 	ownGroup(cmd)
 	if err := cmd.Start(); err != nil {
-		pw.Close()
-		pr.Close()
+		// The start has failed and its error is reported.
+		_ = pw.Close()
+		_ = pr.Close()
 		s.logf("error", "Start error: %v", err)
 		http.Error(w, "Cannot start script: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	pw.Close()
+	// Only the script writes to the pipe from here on.
+	_ = pw.Close()
 	running.Store(cmd.Process.Pid, struct{}{})
 	defer running.Delete(cmd.Process.Pid)
 
@@ -849,7 +854,8 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 			return
 		}
 		silent = true
-		os.MkdirAll(jobsDir, 0o755)
+		// A folder that cannot be created makes os.Create fail, and that is logged.
+		_ = os.MkdirAll(jobsDir, 0o755)
 		f, err := os.Create(jobLogPath)
 		if err != nil {
 			s.logf("error", "%s job log: %v", scriptName, err)
@@ -899,8 +905,9 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		// still als "done" zu enden. pr.Close() lässt das Skript per EPIPE sterben.
 		s.logf("error", "%s stream read: %v", scriptName, scanErr)
 	}
-	pr.Close()
-	cmd.Wait()
+	// Nothing is read after this. The exit state comes from ProcessState below.
+	_ = pr.Close()
+	_ = cmd.Wait()
 
 	exitOK := cmd.ProcessState != nil && cmd.ProcessState.Success()
 	if silent {
@@ -911,11 +918,11 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		s.logf("info", "%s background %s → %s", scriptName, boolStr(exitOK, "ok", "failed"), jobLogPath)
 	} else {
 		if scanErr != nil {
-			fmt.Fprintf(w, "event: stream_error\ndata: read error: %v\n\n", scanErr)
+			_, _ = fmt.Fprintf(w, "event: stream_error\ndata: read error: %v\n\n", scanErr)
 		} else if !exitOK && cmd.ProcessState != nil {
-			fmt.Fprintf(w, "event: stream_error\ndata: exit %d\n\n", cmd.ProcessState.ExitCode())
+			_, _ = fmt.Fprintf(w, "event: stream_error\ndata: exit %d\n\n", cmd.ProcessState.ExitCode())
 		}
-		fmt.Fprintf(w, "event: done\ndata: \n\n")
+		_, _ = fmt.Fprintf(w, "event: done\ndata: \n\n")
 		flusher.Flush()
 		s.logf("info", "%s stream completed", scriptName)
 	}
@@ -977,7 +984,8 @@ func pruneJobLogs(dir string, jobs []Job) {
 		if err != nil || time.Since(info.ModTime()) < 24*time.Hour {
 			continue
 		}
-		os.Remove(filepath.Join(dir, name))
+		// A log that stays is tried again after the next job.
+		_ = os.Remove(filepath.Join(dir, name))
 	}
 }
 
@@ -1156,7 +1164,7 @@ func (s *Server) serveNote(w http.ResponseWriter, dir, filename string, sourceEx
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, html)
+	_, _ = fmt.Fprint(w, html)
 }
 
 func (s *Server) serveNoteAsset(w http.ResponseWriter, dir, assetPath string, sourceExists bool) {
@@ -1174,7 +1182,7 @@ func (s *Server) serveNoteAsset(w http.ResponseWriter, dir, assetPath string, so
 		return
 	}
 	w.Header().Set("Content-Type", mimeForExt(filepath.Ext(assetPath)))
-	w.Write(data)
+	_, _ = w.Write(data)
 }
 
 func mimeForExt(ext string) string {
@@ -1287,7 +1295,8 @@ func signatureWarning() string {
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(v)
+	// The reply is on its way to the client; if the client is gone there is nobody to tell.
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // ─── serve (internal) ────────────────────────────────────────────────────────
@@ -1427,7 +1436,8 @@ func removePidFileIf(pid int) {
 			return
 		}
 	}
-	os.Remove(pidFile)
+	// A pid file that stays names a process that is gone, which isRunning checks.
+	_ = os.Remove(pidFile)
 }
 
 func isRunning() (int, bool) {
@@ -1454,7 +1464,7 @@ func portInUse(cfg *Config) bool {
 	if err != nil {
 		return true
 	}
-	ln.Close()
+	_ = ln.Close()
 	return false
 }
 
@@ -1550,7 +1560,8 @@ func checkIdentity() (string, bool) {
 		fmt.Printf("FAILED after %d attempts (%v)\n", identityAttempts, err)
 		return "", false
 	}
-	defer resp.Body.Close()
+	// The body is read to the end below; a failed Close loses nothing.
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	identity := strings.TrimSpace(string(body))
 	if resp.StatusCode != http.StatusOK {
@@ -1611,7 +1622,8 @@ func start(standalone bool) {
 
 	// Einfache Rotation: ab 10MB zur Seite legen (eine Generation genügt)
 	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 10<<20 {
-		os.Rename(logPath, logPath+".old")
+		// Without the rotation the log keeps growing in the same file.
+		_ = os.Rename(logPath, logPath+".old")
 	}
 
 	logF, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -1619,7 +1631,8 @@ func start(standalone bool) {
 		fmt.Println("Cannot open log file:", err)
 		os.Exit(1)
 	}
-	defer logF.Close()
+	// The child holds its own handle to the log.
+	defer func() { _ = logF.Close() }()
 
 	cmd := exec.Command(exe, "serve")
 	cmd.Dir = base
@@ -1643,12 +1656,12 @@ func start(standalone bool) {
 		if proc, err := os.FindProcess(pid); err == nil {
 			if err := proc.Signal(syscall.Signal(0)); err != nil {
 				fmt.Printf("Failed to start Milan — process exited early, check %s\n", logPath)
-				os.Remove(pidFile)
+				_ = os.Remove(pidFile)
 				os.Exit(1)
 			}
 		}
 		if resp, err := client.Get(healthURL); err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode == 200 {
 				fmt.Printf("Milan started (PID %d)\n", pid)
 				return
@@ -1660,7 +1673,7 @@ func start(standalone bool) {
 		fmt.Printf("Milan started (PID %d) — port not yet responding\n", pid)
 	} else {
 		fmt.Printf("Failed to start Milan — check %s\n", logPath)
-		os.Remove(pidFile)
+		_ = os.Remove(pidFile)
 		os.Exit(1)
 	}
 }
@@ -1680,7 +1693,7 @@ func stop() {
 	pid, ok := isRunning()
 	if !ok {
 		fmt.Println("Milan not running")
-		os.Remove(pidFile)
+		_ = os.Remove(pidFile)
 		return
 	}
 	fmt.Printf("Stopping Milan (PID %d)...\n", pid)
@@ -1744,7 +1757,7 @@ func waitForHealth() bool {
 	for i := 0; i < 8; i++ {
 		time.Sleep(500 * time.Millisecond)
 		if resp, err := client.Get(healthURL); err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode == 200 {
 				if pid, ok := isRunning(); ok {
 					fmt.Printf("Milan serving (PID %d)\n", pid)
@@ -1776,7 +1789,7 @@ func status() {
 	if err != nil {
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var data map[string]any
 	if json.NewDecoder(resp.Body).Decode(&data) != nil {
 		return

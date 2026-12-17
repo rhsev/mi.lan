@@ -572,10 +572,16 @@ func TestIsLaunchdProgram(t *testing.T) {
 	other := filepath.Join(dir, "probe", "milan")
 	link := filepath.Join(dir, "bin-milan")
 	for _, f := range []string{live, other} {
-		os.MkdirAll(filepath.Dir(f), 0o755)
-		os.WriteFile(f, []byte("bin"), 0o755)
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	os.Symlink(live, link)
+	if err := os.Symlink(live, link); err != nil {
+		t.Fatal(err)
+	}
 	out := strings.ReplaceAll(launchctlPrintSample, "%s", live)
 
 	cases := []struct {
@@ -610,7 +616,7 @@ func whoamiFixture(t *testing.T, config, host string, reply func(name string) (i
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code, body := reply(r.URL.Query().Get("name"))
 		w.WriteHeader(code)
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -635,7 +641,7 @@ func captureStdout(t *testing.T, fn func()) string {
 	old := os.Stdout
 	os.Stdout = w
 	fn()
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	out, _ := io.ReadAll(r)
 	return string(out)
@@ -943,9 +949,13 @@ func TestPruneJobLogs(t *testing.T) {
 	old := time.Now().Add(-48 * time.Hour)
 	write := func(name string, aged bool) {
 		p := filepath.Join(dir, name)
-		os.WriteFile(p, []byte("x"), 0o644)
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		if aged {
-			os.Chtimes(p, old, old)
+			if err := os.Chtimes(p, old, old); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	write("kept_1.log", true)     // still in the list
@@ -986,8 +996,12 @@ func TestSafeFilename(t *testing.T) {
 func TestLookPathIn(t *testing.T) {
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "zz-tool")
-	os.WriteFile(tool, []byte("#!/bin/sh\n"), 0o755)
-	os.WriteFile(filepath.Join(dir, "zz-plain"), []byte("x"), 0o644)
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "zz-plain"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	env := []string{"HOME=/nowhere", "PATH=/zz-missing:" + dir}
 	if got := lookPathIn(env, "zz-tool"); got != tool {

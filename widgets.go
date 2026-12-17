@@ -73,7 +73,8 @@ func (s *Server) handleWidget(w http.ResponseWriter, r *http.Request, rest strin
 	switch {
 	case clear || r.Method == http.MethodDelete:
 		os.Remove(widgetPath(target))
-		fmt.Fprintf(w, "cleared: %s", target)
+		// The reply is on its way to the client; if the client is gone there is nobody to tell.
+		_, _ = fmt.Fprintf(w, "cleared: %s", target)
 	case r.Method == http.MethodPost || r.Method == http.MethodPut:
 		s.receiveWidget(w, r, target)
 	default:
@@ -104,7 +105,7 @@ func (s *Server) receiveWidget(w http.ResponseWriter, r *http.Request, target st
 	if widget.Urgent && strings.TrimSpace(widget.Text) != "" {
 		s.tickerSend(widget.Text)
 	}
-	fmt.Fprintf(w, "ok: %s", target)
+	_, _ = fmt.Fprintf(w, "ok: %s", target)
 }
 
 // handleWidgetList answers one Dylan refresh with every target at once — the

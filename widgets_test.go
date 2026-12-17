@@ -172,8 +172,12 @@ func TestWidgetListSorted(t *testing.T) {
 func TestWidgetListSkipsUnreadable(t *testing.T) {
 	s := widgetServer(t)
 	pushWidget(t, s, "/widget/good", "text/plain", "x")
-	os.WriteFile(widgetsDir+"/broken.json", []byte("{not json"), 0o644)
-	os.WriteFile(widgetsDir+"/notes.txt", []byte("ignored"), 0o644)
+	if err := os.WriteFile(widgetsDir+"/broken.json", []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(widgetsDir+"/notes.txt", []byte("ignored"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	widgets := readWidgets(t, s)
 	if len(widgets) != 1 || widgets[0].Target != "good" {

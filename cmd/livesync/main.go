@@ -244,7 +244,8 @@ func readTailFrom(paths []string) (string, []string) {
 		if err != nil {
 			continue
 		}
-		defer f.Close()
+		// The file is only read; a failed Close loses nothing.
+		defer func() { _ = f.Close() }()
 
 		info, err := f.Stat()
 		if err != nil {
