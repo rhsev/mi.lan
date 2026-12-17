@@ -20,10 +20,6 @@ linters:
       # of a success. Returning it would change what a request or a command
       # answers, so the places are listed here and left as they are.
 
-      # stop prints "Stopped." also when the signal could not be sent.
-      - path: ^main\.go$
-        linters: [errcheck]
-        source: 'proc\.Signal\(syscall\.SIG(TERM|KILL)\)'
       # `milan log` ends with exit code 0 when tail cannot be started.
       - path: ^main\.go$
         linters: [errcheck]

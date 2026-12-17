@@ -1800,7 +1800,12 @@ func stop() {
 	}
 	fmt.Printf("Stopping Milan (PID %d)...\n", pid)
 	proc, _ := os.FindProcess(pid)
-	proc.Signal(syscall.SIGTERM)
+	// A process that has ended in the meantime is stopped. Any other error,
+	// such as a milan of another user, means it is still running.
+	if err := proc.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		fmt.Printf("Cannot stop Milan (PID %d): %v\n", pid, err)
+		os.Exit(1)
+	}
 	stopped := false
 	for i := 0; i < 5; i++ {
 		time.Sleep(time.Second)
@@ -1810,7 +1815,10 @@ func stop() {
 		}
 	}
 	if !stopped {
-		proc.Signal(syscall.SIGKILL)
+		if err := proc.Signal(syscall.SIGKILL); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			fmt.Printf("Cannot stop Milan (PID %d): %v\n", pid, err)
+			os.Exit(1)
+		}
 	}
 	removePidFileIf(pid)
 	fmt.Println("Stopped.")
