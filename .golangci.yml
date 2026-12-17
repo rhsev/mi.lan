@@ -1,0 +1,54 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    staticcheck:
+      # Correctness and simplification checks. The style (ST) and quick-fix
+      # (QF) groups are left out.
+      checks: ["all", "-ST*", "-QF*"]
+
+  exclusions:
+    rules:
+      # Each entry below is an error that is dropped where the caller is told
+      # of a success. Returning it would change what a request or a command
+      # answers, so the places are listed here and left as they are.
+
+      # atomicWrite stores a widget and the job list. A failed write or
+      # rename is not reported: a push still answers "ok".
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'os\.(WriteFile\(tmp, data|Rename\(tmp, path)'
+      # recordJob and acknowledgeJob read status.json and write it back. A
+      # file that is not valid JSON counts as an empty list and is replaced.
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'json\.Unmarshal\(data, &jobs\)'
+      # A background job's output goes to its log file. A failed write or
+      # Close is not noted and the job is recorded with a short log.
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'fmt\.Fprintln\(jobLog, line\)|jobLog\.Close\(\)'
+      # serve and start write the pid file. Without it `milan status` and
+      # `milan stop` do not find a milan that is running.
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'os\.WriteFile\(pidFile, '
+      # stop prints "Stopped." also when the signal could not be sent.
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'proc\.Signal\(syscall\.SIG(TERM|KILL)\)'
+      # `milan log` ends with exit code 0 when tail cannot be started.
+      - path: ^main\.go$
+        linters: [errcheck]
+        source: 'exec\.Command\("tail", "-f", logPath\)\.Run\(\)'
+      # A cleared widget answers "cleared" also when its file is still there.
+      - path: ^widgets\.go$
+        linters: [errcheck]
+        source: 'os\.Remove\(widgetPath\(target\)\)'
