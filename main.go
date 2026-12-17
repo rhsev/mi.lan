@@ -1951,7 +1951,18 @@ func main() {
 	case "status":
 		status()
 	case "log":
-		exec.Command("tail", "-f", logPath).Run()
+		// Without these two the output of tail went nowhere.
+		tail := exec.Command("tail", "-f", logPath)
+		tail.Stdout, tail.Stderr = os.Stdout, os.Stderr
+		if err := tail.Run(); err != nil {
+			// tail has said itself why it ended. Only a tail that did not
+			// start has said nothing.
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				fmt.Fprintln(os.Stderr, "Cannot run tail:", err)
+			}
+			os.Exit(1)
+		}
 	case "whoami":
 		if _, ok := checkIdentity(); !ok {
 			os.Exit(1)
