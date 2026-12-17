@@ -1145,7 +1145,9 @@ var (
 	// marks because macOS hands out decomposed names ("u" plus diaeresis). It
 	// may not start with a dot, like the listing, which hides such files.
 	safeFilenameRE = regexp.MustCompile(`\A[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]*\z`)
-	safeAssetRE    = regexp.MustCompile(`\A(images|css)/[\w. -]+\z`)
+	// An image or style sheet of the source. Its name may not start with a
+	// dot either.
+	safeAssetRE = regexp.MustCompile(`\A(images|css)/[\w -][\w. -]*\z`)
 	// A rendered album (album-kit) is a folder per album inside the source:
 	// <album>/albums/<slug>/<file>. Letters beyond ASCII are allowed in the two
 	// names a person chose; no part may start with a dot, so neither ".." nor

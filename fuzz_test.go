@@ -865,8 +865,7 @@ func FuzzNotes(f *testing.F) {
 			t.Fatalf("/notes/%s serves a file that is not for serving: %q", rest, got)
 		}
 		if strings.Contains(got, dot) {
-			t.Skip("known finding: a file whose name starts with a dot is served from images/ and css/, " +
-				"while notes and album files with such a name are refused.")
+			t.Fatalf("/notes/%s serves a file whose name starts with a dot: %q", rest, got)
 		}
 		if strings.Contains(got, ok) && w.Code != http.StatusOK {
 			t.Fatalf("/notes/%s carries a file with status %d", rest, w.Code)
