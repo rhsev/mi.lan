@@ -915,11 +915,10 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		}
 
 		var writeErr error
-		if strings.HasPrefix(line, "MILAN_PROMPT ") {
-			payload := strings.TrimPrefix(line, "MILAN_PROMPT ")
-			_, writeErr = fmt.Fprintf(w, "event: input_request\ndata: %s\n\n", payload)
+		if payload, ok := strings.CutPrefix(line, "MILAN_PROMPT "); ok {
+			_, writeErr = fmt.Fprintf(w, "event: input_request\ndata: %s\n\n", afterLastCR(payload))
 		} else {
-			_, writeErr = fmt.Fprintf(w, "data: %s\n\n", line)
+			_, writeErr = fmt.Fprintf(w, "data: %s\n\n", afterLastCR(line))
 		}
 		if writeErr != nil {
 			goSilent()
@@ -957,6 +956,14 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		flusher.Flush()
 		s.logf("info", "%s stream completed", scriptName)
 	}
+}
+
+// afterLastCR returns what a terminal shows of a line: the text after the last
+// carriage return. A progress display rewrites its line that way. In an event
+// stream a CR ends a line, so a CR sent as it is cut the line in two for the
+// client, and the second part could read as a field or an event of its own.
+func afterLastCR(line string) string {
+	return line[strings.LastIndexByte(line, '\r')+1:]
 }
 
 // ─── Job tracking ─────────────────────────────────────────────────────────────

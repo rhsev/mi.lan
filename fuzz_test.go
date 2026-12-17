@@ -406,7 +406,7 @@ func parseSSE(stream string) []sseEvent {
 // FuzzStreamLines checks the event stream of /stream/<script>. Each line the
 // script prints is one event with that line as its data, a line that starts
 // with MILAN_PROMPT is one input_request event, and the stream ends with one
-// done event.
+// done event. No carriage return reaches the client.
 func FuzzStreamLines(f *testing.F) {
 	quietLog(f)
 	root := f.TempDir()
@@ -451,21 +451,22 @@ func FuzzStreamLines(f *testing.F) {
 		}
 		for _, line := range lines {
 			line = strings.TrimSuffix(line, "\r")
+			// Of a line with a CR inside, the text after the last CR is sent.
+			shown := func(s string) string { return s[strings.LastIndex(s, "\r")+1:] }
 			if prompt, ok := strings.CutPrefix(line, "MILAN_PROMPT "); ok {
-				want = append(want, sseEvent{"input_request", prompt})
+				want = append(want, sseEvent{"input_request", shown(prompt)})
 			} else {
-				want = append(want, sseEvent{"", line})
+				want = append(want, sseEvent{"", shown(line)})
 			}
 		}
 		want = append(want, sseEvent{"done", ""})
 
+		if strings.Contains(w.Body.String(), "\r") {
+			t.Fatalf("output %q: the stream carries a CR: %q", out, w.Body.String())
+		}
 		got := parseSSE(w.Body.String())
 		if w.Code == http.StatusOK && reflect.DeepEqual(got, want) {
 			return
-		}
-		if strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), "\r") {
-			t.Skip("known finding: a CR inside a line of script output goes into the stream as it is. " +
-				"A client ends a line there, so the rest of the line can read as an event of its own.")
 		}
 		t.Fatalf("output %q\n got %d %q\nwant %q", out, w.Code, got, want)
 	})
