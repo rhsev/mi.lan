@@ -885,8 +885,9 @@ func FuzzNotes(f *testing.F) {
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
 // FuzzJobAck acknowledges any id against any status.json. A job list keeps
-// its jobs, and exactly those with that id are marked. Nothing but
-// status.json is in the folder afterwards. The reply names the id as text,
+// its jobs, and exactly those with that id are marked. A file that is no job
+// list stays as it is and the answer is an error. Nothing but status.json is
+// in the folder afterwards. The reply names the id as text,
 // not as HTML.
 func FuzzJobAck(f *testing.F) {
 	quietLog(f)
@@ -933,8 +934,10 @@ func FuzzJobAck(f *testing.F) {
 		if ct := w.Header().Get("Content-Type"); strings.Contains(ct, "html") {
 			t.Fatalf("ack of %q answers as %s", id, ct)
 		}
-		if got, want := w.Body.String(), "acknowledged: "+id; got != want {
-			t.Fatalf("ack of %q answers %q", id, got)
+		var before []Job
+		isList := len(status) == 0 || json.Unmarshal(status, &before) == nil
+		if got, want := w.Body.String(), "acknowledged: "+id; isList && (w.Code != http.StatusOK || got != want) {
+			t.Fatalf("ack of %q answers %d %q", id, w.Code, got)
 		}
 		files := filesUnder(t, root)
 		if len(status) == 0 {
@@ -951,13 +954,11 @@ func FuzzJobAck(f *testing.F) {
 			t.Fatal(err)
 		}
 
-		var before []Job
-		if json.Unmarshal(status, &before) != nil {
-			if bytes.Equal(after, status) {
-				return
+		if !isList {
+			if w.Code != http.StatusInternalServerError || !bytes.Equal(after, status) {
+				t.Fatalf("status.json is no job list: status %d, file %q, was %q", w.Code, after, status)
 			}
-			t.Skip("known finding: a status.json that is not a job list is not left alone. " +
-				"An acknowledge writes back what could be read of it, which can be null.")
+			return
 		}
 		var now []Job
 		if err := json.Unmarshal(after, &now); err != nil {

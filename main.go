@@ -992,7 +992,17 @@ func (s *Server) recordJob(jobID, scriptName string, exitOK bool, logFilePath st
 	defer s.jobsMu.Unlock()
 	var jobs []Job
 	if data, err := os.ReadFile(statusFile); err == nil {
-		json.Unmarshal(data, &jobs)
+		if err := json.Unmarshal(data, &jobs); err != nil {
+			// The new job has to go somewhere. The file that cannot be read
+			// is kept under another name and a new list starts.
+			jobs = nil
+			broken := statusFile + ".broken"
+			if renameErr := os.Rename(statusFile, broken); renameErr != nil {
+				s.logf("error", "job list is not readable (%v) and cannot be set aside: %v", err, renameErr)
+			} else {
+				s.logf("error", "job list is not readable (%v), kept as %s", err, broken)
+			}
+		}
 	}
 	jobs = append(jobs, Job{
 		ID:     jobID,
@@ -1048,7 +1058,7 @@ func (s *Server) allJobs() []Job {
 		return []Job{}
 	}
 	var jobs []Job
-	if json.Unmarshal(data, &jobs) != nil {
+	if json.Unmarshal(data, &jobs) != nil || jobs == nil {
 		return []Job{}
 	}
 	return jobs
@@ -1064,9 +1074,10 @@ func (s *Server) pendingJobs() []Job {
 	return result
 }
 
-// acknowledgeJob marks every job with this id. Without a job list there is
-// nothing to mark and nothing to report. An error means the list could not be
-// written back.
+// acknowledgeJob marks every job with this id. Without a job list, or without
+// such a job in it, there is nothing to mark and the file stays as it is. An
+// error means the list could not be read as one or not be written back; a
+// file that is no job list is left alone.
 func (s *Server) acknowledgeJob(jobID string) error {
 	statusFile := filepath.Join(jobsDir, "status.json")
 	s.jobsMu.Lock()
@@ -1076,11 +1087,18 @@ func (s *Server) acknowledgeJob(jobID string) error {
 		return nil
 	}
 	var jobs []Job
-	json.Unmarshal(data, &jobs)
+	if err := json.Unmarshal(data, &jobs); err != nil {
+		return fmt.Errorf("job list is not readable: %w", err)
+	}
+	changed := false
 	for i := range jobs {
-		if jobs[i].ID == jobID {
+		if jobs[i].ID == jobID && !jobs[i].Acknowledged {
 			jobs[i].Acknowledged = true
+			changed = true
 		}
+	}
+	if !changed {
+		return nil
 	}
 	updated, _ := json.Marshal(jobs)
 	return atomicWrite(statusFile, updated)

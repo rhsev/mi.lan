@@ -1027,3 +1027,24 @@ func TestScriptNameInOtherCase(t *testing.T) {
 		}
 	}
 }
+
+// A status.json that cannot be read is set aside, and the new job starts a
+// new list.
+func TestRecordJobKeepsABrokenList(t *testing.T) {
+	old := jobsDir
+	jobsDir = t.TempDir()
+	t.Cleanup(func() { jobsDir = old })
+	statusFile := filepath.Join(jobsDir, "status.json")
+	if err := os.WriteFile(statusFile, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{config: &Config{}}
+	s.recordJob("sync_20261217_101500", "sync", true, filepath.Join(jobsDir, "sync_20261217_101500.log"))
+
+	if kept, err := os.ReadFile(statusFile + ".broken"); err != nil || string(kept) != "{not json" {
+		t.Errorf("broken list: %q, %v", kept, err)
+	}
+	if jobs := s.allJobs(); len(jobs) != 1 || jobs[0].ID != "sync_20261217_101500" {
+		t.Errorf("jobs after the record: %+v", jobs)
+	}
+}

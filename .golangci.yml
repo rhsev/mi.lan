@@ -20,11 +20,6 @@ linters:
       # of a success. Returning it would change what a request or a command
       # answers, so the places are listed here and left as they are.
 
-      # recordJob and acknowledgeJob read status.json and write it back. A
-      # file that is not valid JSON counts as an empty list and is replaced.
-      - path: ^main\.go$
-        linters: [errcheck]
-        source: 'json\.Unmarshal\(data, &jobs\)'
       # A background job's output goes to its log file. A failed write or
       # Close is not noted and the job is recorded with a short log.
       - path: ^main\.go$
