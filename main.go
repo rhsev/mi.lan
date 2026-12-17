@@ -903,6 +903,19 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		jobLog = f
 		s.logf("info", "%s → background (%s)", scriptName, jobID)
 	}
+	// toJobLog writes one line of output to the job log. After the first
+	// failed write the log is closed and the rest of the output is dropped,
+	// with one line in milan's own log that says so.
+	toJobLog := func(line string) {
+		if jobLog == nil {
+			return
+		}
+		if _, err := fmt.Fprintln(jobLog, line); err != nil {
+			s.logf("error", "%s job log incomplete: %v", scriptName, err)
+			_ = jobLog.Close()
+			jobLog = nil
+		}
+	}
 
 	scanner := bufio.NewScanner(pr)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -917,9 +930,7 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		}
 
 		if silent {
-			if jobLog != nil {
-				fmt.Fprintln(jobLog, line)
-			}
+			toJobLog(line)
 			continue
 		}
 
@@ -931,9 +942,7 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 		}
 		if writeErr != nil {
 			goSilent()
-			if jobLog != nil {
-				fmt.Fprintln(jobLog, line)
-			}
+			toJobLog(line)
 			continue
 		}
 		flusher.Flush()
@@ -951,7 +960,9 @@ func (s *Server) streamScript(w http.ResponseWriter, r *http.Request, scriptName
 	exitOK := cmd.ProcessState != nil && cmd.ProcessState.Success()
 	if silent {
 		if jobLog != nil {
-			jobLog.Close()
+			if err := jobLog.Close(); err != nil {
+				s.logf("error", "%s job log incomplete: %v", scriptName, err)
+			}
 		}
 		s.recordJob(jobID, scriptName, exitOK, jobLogPath)
 		s.logf("info", "%s background %s → %s", scriptName, boolStr(exitOK, "ok", "failed"), jobLogPath)

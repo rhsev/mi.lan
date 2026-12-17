@@ -20,11 +20,6 @@ linters:
       # of a success. Returning it would change what a request or a command
       # answers, so the places are listed here and left as they are.
 
-      # A background job's output goes to its log file. A failed write or
-      # Close is not noted and the job is recorded with a short log.
-      - path: ^main\.go$
-        linters: [errcheck]
-        source: 'fmt\.Fprintln\(jobLog, line\)|jobLog\.Close\(\)'
       # serve and start write the pid file. Without it `milan status` and
       # `milan stop` do not find a milan that is running.
       - path: ^main\.go$
