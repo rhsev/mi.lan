@@ -382,6 +382,28 @@ section may hold tokens).
 * Signatures: scripts listed under `secrets:` require a signed request body
 * Script Names: Validated (no path traversal possible)
 
+### What milan checks and what a script decides
+
+milan checks four things. The caller's address is on the allowlist. Only a file
+in `scripts/` or `scripts/custom/` runs, and only under its name as the folder
+spells it. The rest of the path reaches the script as one argument and passes
+no shell on the way. A script listed under `secrets:` runs only with a valid
+signature.
+
+Everything else is up to the script:
+
+* A script without a secret can be started by every allowed address. Through
+  Dylan (`/mini/<script>`) that is every device that reaches Dylan, and also a
+  browser that a web page sends to such a URL. Put into `scripts/` only what
+  each of them may start, and remove the examples you do not use.
+* The argument is the caller's text. Where not every value is welcome, check it
+  in the script. `shortcut.rb` runs any Shortcut it is given the name of.
+* A secret fits a caller that can sign, such as a webhook or a script of your
+  own. A button on Dylan's pad cannot sign, because the browser would need the
+  secret.
+* Output that starts with `<!doctype` or `<html` goes out as HTML. A script
+  that prints the caller's text first lets the caller decide that.
+
 ## Signed Requests
 
 For callers whose address cannot be allowlisted, such as a cloud service's
