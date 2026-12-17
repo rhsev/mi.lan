@@ -11,8 +11,8 @@ package main
 //
 //	go test -run '^$' -fuzz '^FuzzRequest$' -fuzztime 60s -fuzzminimizetime 5s .
 //
-// A finding whose fix would change what milan does is kept as an input under
-// testdata/fuzz and passed over with t.Skip and the reason.
+// The inputs under testdata/fuzz are findings that have been fixed. They run
+// with every `go test` as checks.
 
 import (
 	"bufio"
