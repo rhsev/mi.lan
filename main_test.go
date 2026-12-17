@@ -1014,3 +1014,16 @@ func TestLookPathIn(t *testing.T) {
 		t.Errorf("no PATH: got %q", got)
 	}
 }
+
+// A script with a secret must not run unsigned under another spelling of its
+// name. On a file system that ignores case the file opens for "CAT.sh" too.
+func TestScriptNameInOtherCase(t *testing.T) {
+	s := scriptServer(t, map[string]string{"cat": "s3cret"})
+	for _, path := range []string{"/CAT", "/Cat", "/stream/CAT", "/cAt/arg"} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader("payload")))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404; body %q", path, w.Code, w.Body.String())
+		}
+	}
+}

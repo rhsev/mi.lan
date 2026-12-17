@@ -279,14 +279,12 @@ func FuzzRequest(f *testing.F) {
 			if _, err := os.Stat(filepath.Join(ran, id)); err != nil {
 				continue
 			}
-			// A file system that ignores case finds echo.sh for "ECHO" too.
-			// FuzzSecretGate covers what follows from that.
-			if !strings.EqualFold(seg, id) {
+			if seg != id {
 				t.Fatalf("%q ran %s, but the path names %q", target, id, seg)
 			}
 		}
 		if strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
-			if !strings.EqualFold(seg, "page") || got != page {
+			if seg != "page" || got != page {
 				t.Fatalf("%q: an HTML reply that is not the planted page: %q", target, got)
 			}
 		}
@@ -537,11 +535,6 @@ func FuzzSecretGate(f *testing.F) {
 		seg := scriptSegment(r)
 
 		if ran && !valid {
-			if seg != "locked" && strings.EqualFold(seg, "locked") {
-				t.Skip("known finding: on a file system that ignores case the script answers to " +
-					"LOCKED as well, the secret is looked up under that spelling, finds none, " +
-					"and the script runs without a signature.")
-			}
 			t.Fatalf("%q ran the script without a valid signature (header %q)", target, sig)
 		}
 		if seg == "locked" && valid && !ran {

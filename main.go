@@ -652,12 +652,32 @@ func (s *Server) findScript(name string) string {
 			} else {
 				path = filepath.Join(dir, sub, name+ext)
 			}
-			if isScriptFile(path, ext) {
+			if isScriptFile(path, ext) && hasEntry(path) {
 				return path
 			}
 		}
 	}
 	return ""
+}
+
+// hasEntry reports whether the folder of path lists the file under exactly
+// this name. A file system that ignores case opens locked.sh for "LOCKED.sh"
+// as well. The secret of a script is looked up under the name in the request,
+// so a script with a secret ran without a signature under another spelling.
+// A name counts only as the folder spells it, as on a file system that tells
+// case apart.
+func hasEntry(path string) bool {
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	name := filepath.Base(path)
+	for _, e := range entries {
+		if e.Name() == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) listScripts() []string {
