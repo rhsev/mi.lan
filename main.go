@@ -166,6 +166,11 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	if m.CronInterval == 0 {
 		m.CronInterval = 300
 	}
+	// time.NewTicker panics on an interval below zero, and startCron hands
+	// it this one as soon as a cron-runner script exists.
+	if m.CronInterval < 0 {
+		return nil, fmt.Errorf("config error: cron_interval is %d, it must be a number of seconds above 0", m.CronInterval)
+	}
 	if !filepath.IsAbs(m.ScriptsDir) {
 		m.ScriptsDir = filepath.Join(dir, m.ScriptsDir)
 	}

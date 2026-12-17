@@ -1006,13 +1006,13 @@ func FuzzConfig(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		cfg, err := parseConfig(data, dir)
 		if err != nil {
-			if cfg != nil || !strings.HasPrefix(err.Error(), "config parse error: ") {
+			if cfg != nil || !(strings.HasPrefix(err.Error(), "config parse error: ") || strings.HasPrefix(err.Error(), "config error: ")) {
 				t.Fatalf("refused with %q and config %v", err, cfg)
 			}
 			return
 		}
 		m := cfg.Milan
-		if m.Port == 0 || m.CronInterval == 0 || !filepath.IsAbs(m.ScriptsDir) {
+		if m.Port == 0 || m.CronInterval <= 0 || !filepath.IsAbs(m.ScriptsDir) {
 			t.Fatalf("defaults missing: port %d, cron_interval %d, scripts_dir %q", m.Port, m.CronInterval, m.ScriptsDir)
 		}
 
@@ -1030,11 +1030,6 @@ func FuzzConfig(f *testing.F) {
 		}
 		if !bytes.Equal(out, out2) {
 			t.Fatalf("config changes when written and read again:\n%s\n---\n%s", out, out2)
-		}
-
-		if m.CronInterval < 0 {
-			t.Skip("known finding: a negative cron_interval is accepted. With a cron-runner script " +
-				"in the scripts folder milan then stops at start with a panic from time.NewTicker.")
 		}
 	})
 }
