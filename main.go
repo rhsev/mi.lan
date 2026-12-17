@@ -139,6 +139,19 @@ func loadConfig() (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config not found: %s", path)
 	}
+	cfg, err := parseConfig(data, base)
+	if err != nil {
+		return nil, err
+	}
+	// A folder that cannot be created shows as an empty script list.
+	_ = os.MkdirAll(cfg.Milan.ScriptsDir, 0o755)
+	return cfg, nil
+}
+
+// parseConfig reads the text of a config.yaml and fills in the defaults. A
+// relative scripts_dir counts from dir. It touches no file, so a test can
+// hand it any text.
+func parseConfig(data []byte, dir string) (*Config, error) {
 	var cfg Config
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("config parse error: %w", err)
@@ -154,10 +167,8 @@ func loadConfig() (*Config, error) {
 		m.CronInterval = 300
 	}
 	if !filepath.IsAbs(m.ScriptsDir) {
-		m.ScriptsDir = filepath.Join(base, m.ScriptsDir)
+		m.ScriptsDir = filepath.Join(dir, m.ScriptsDir)
 	}
-	// A folder that cannot be created shows as an empty script list.
-	_ = os.MkdirAll(m.ScriptsDir, 0o755)
 	return &cfg, nil
 }
 
