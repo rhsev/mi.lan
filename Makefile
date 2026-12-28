@@ -72,3 +72,28 @@ release:
 		echo "dist/$(BIN)-$$t"; \
 		GOOS=$${t%%-*} GOARCH=$${t##*-} CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o dist/$(BIN)-$$t . || exit 1; \
 	done
+
+# Developer ID signature and notarization for the two darwin binaries. Builds
+# the release first, so the files in dist/ always match the tag. The identity
+# and the notarytool keychain profile belong to whoever publishes:
+#   make notarize IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=name
+# A bare binary cannot carry a stapled ticket; macOS looks it up online.
+IDENTITY       ?=
+NOTARY_PROFILE ?=
+SIGN_ID        := com.rhsev.milan
+DARWIN_BINS    := dist/$(BIN)-darwin-arm64 dist/$(BIN)-darwin-amd64
+
+.PHONY: notarize
+notarize: release
+	@test -n "$(IDENTITY)" && test -n "$(NOTARY_PROFILE)" || \
+		{ echo "set IDENTITY and NOTARY_PROFILE"; exit 1; }
+	codesign --force --options runtime --timestamp \
+		--identifier $(SIGN_ID) --sign "$(IDENTITY)" $(DARWIN_BINS)
+	codesign --verify --strict $(DARWIN_BINS)
+	@rm -f dist/notarize.zip
+	@zip -qj dist/notarize.zip $(DARWIN_BINS)
+	@xcrun notarytool submit dist/notarize.zip \
+		--keychain-profile "$(NOTARY_PROFILE)" --wait > dist/notarize.log 2>&1; \
+		cat dist/notarize.log; rm -f dist/notarize.zip; \
+		grep -q "status: Accepted" dist/notarize.log
+	@rm -f dist/notarize.log
