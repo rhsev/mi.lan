@@ -86,8 +86,6 @@ repository.
 
 ```bash
 chmod +x milan-darwin-arm64 && mv milan-darwin-arm64 milan
-# Downloaded with a browser? Clear the quarantine flag first, or macOS refuses
-# to run an unsigned binary:  xattr -d com.apple.quarantine milan
 
 # Setup config
 cp config.yaml.example config.yaml
@@ -96,6 +94,10 @@ cp config.yaml.example config.yaml
 # Start Milan
 ./milan start --standalone
 ```
+
+From 2.7.1 on, the macOS binaries are signed with a Developer ID and notarized
+by Apple. They start without clearing the quarantine flag. On the first start
+macOS checks the notarization online.
 
 The release ships the runner, not the scripts: a fresh install answers
 `/health` and `/status` and lists no endpoints at all. The scripts under
